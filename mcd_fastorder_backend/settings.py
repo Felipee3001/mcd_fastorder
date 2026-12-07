@@ -2,24 +2,23 @@ from pathlib import Path
 import os
 import dj_database_url
 
-
-# Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# 1. Seguridad: Leer desde variables de entorno (Railway)
+SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-clave-solo-para-desarrollo-local')
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
+# En Railway crea la variable DEBUG = False
+DEBUG = os.environ.get('DEBUG', 'False') == 'True'
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-)p-fqj*1+vh6qexy_0868zmb1c#p-e2)ble_17mxm1g+d8fpx#'
+# 2. Hosts y CSRF para Railway (Obligatorio en Django para formularios POST)
+ALLOWED_HOSTS = ['.railway.app', 'localhost', '127.0.0.1']
+CSRF_TRUSTED_ORIGINS = ['https://*.railway.app']
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
-
-ALLOWED_HOSTS = ['*']
-
-
-# Application definition
+# Seguridad extra para cookies bajo HTTPS en Railway
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    CSRF_COOKIE_SECURE = True
+    SESSION_COOKIE_SECURE = True
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -63,58 +62,42 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'mcd_fastorder_backend.wsgi.application'
 
-
-# Database
-# https://docs.djangoproject.com/en/6.0/ref/settings/#databases
-
-DATABASE_URL = os.environ.get('database_url', 'postgresql://mcd_db_5o9s_user:x4osz3R3II4z8vApWONgJ1DSEzxWwla3@dpg-dbm088lbedkc73aqhbi0-a/mcd_db_5o9s')
+# 3. Base de datos: Railway inyecta 'DATABASE_URL' en MAYÚSCULAS
 DATABASES = {
     'default': dj_database_url.config(
-        default=DATABASE_URL
+        default=os.environ.get('DATABASE_URL', f"sqlite:///{BASE_DIR / 'db.sqlite3'}"),
+        conn_max_age=600,
+        conn_health_checks=True,
     )
 }
 
-# Password validation
-# https://docs.djangoproject.com/en/6.0/ref/settings/#auth-password-validators
-
 AUTH_PASSWORD_VALIDATORS = [
-    {
-        'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
-    },
-    {
-        'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
-    },
-    {
-        'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
-    },
-    {
-        'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
-    },
+    {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
 ]
 
-
-# Internationalization
-# https://docs.djangoproject.com/en/6.0/topics/i18n/
-
 LANGUAGE_CODE = 'es-cl'
-
 TIME_ZONE = 'America/Santiago'
-
 USE_I18N = True
-
 USE_TZ = False
 
-
-# Static files (CSS, JavaScript, Images)
-# https://docs.djangoproject.com/en/6.0/howto/static-files/
-
+# 4. Archivos estáticos con WhiteNoise optimizado
 STATIC_URL = '/static/'
 STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
 
-# Esto le dice a Django dónde buscar carpetas de estáticos adicionales
 STATICFILES_DIRS = [
     os.path.join(BASE_DIR, 'static', 'mcd_v1'),
 ]
 
-CORS_ALLOW_ALL_ORIGINS = True
+STORAGES = {
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    },
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
+    },
+}
 
+CORS_ALLOW_ALL_ORIGINS = True

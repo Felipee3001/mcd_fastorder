@@ -19,7 +19,7 @@ urlpatterns = [
     path('api/despachar/<str:id_pedido>/', cambiar_estado_pedido, name='cambiar_estado_pedido'),
     path('api/despachar/<str:id_pedido>', cambiar_estado_pedido),
     path('', views.vista_login, name='login'),
+    path('logout/', views.vista_logout, name='logout'),
     path('fastOrder/express/', views.vista_index, name='index'),
     path('api/pedidos-cocina/monitor/', views.vista_cocina, name='cocina'),
-
 ]

@@ -19,6 +19,7 @@ def vista_login(request):
             rol = datos.get('rol')
             
             if rol == 'usuario':
+                request.session.pop('es_admin', None)  # Limpia sesión admin si entra como cliente
                 return JsonResponse({'status': 'Ok', 'redirect': '/cliente/1/'})
                 
             elif rol == 'admin':
@@ -27,6 +28,7 @@ def vista_login(request):
                 
                 # 🔒 Validación protegida en el backend (Fuera del alcance de DevTools)
                 if usuario == "Felipe Nuñez" and contrasena == "inacap123":
+                    request.session['es_admin'] = True  # Guarda autorización en sesión segura
                     return JsonResponse({'status': 'Ok', 'redirect': '/cocina/'})
                 else:
                     return JsonResponse({'error': 'Usuario o contraseña incorrectos'}, status=401)
@@ -37,12 +39,19 @@ def vista_login(request):
     # Si es un método GET, renderiza la página normalmente
     return render(request, 'login.html')
 
+def vista_logout(request):
+    """Cierra la sesión del administrador y redirige al login"""
+    request.session.flush()
+    return redirect('/')
+
 def vista_index(request):
     """Redirige al flujo nativo con el Cliente ID por defecto 1"""
     return redirect('menu_express', id_cliente=1)
 
 def vista_cocina(request):
-    """Redirige directamente a la pantalla principal del monitor de cocina"""
+    """Bloquea el acceso si no hay sesión de administrador activa"""
+    if not request.session.get('es_admin'):
+        return redirect('/')
     return redirect('pantalla_cocina')
 
 # ==========================================
@@ -50,7 +59,9 @@ def vista_cocina(request):
 # ==========================================
 
 def pantalla_cocina_view(request):
-    """Renderiza la vista HTML del monitor de cocina"""
+    """Renderiza la vista HTML del monitor de cocina SOLO si inició sesión como admin"""
+    if not request.session.get('es_admin'):
+        return redirect('/')
     return render(request, 'cocina.html')
 
 @ensure_csrf_cookie
@@ -77,7 +88,7 @@ def menu_cliente_view(request, id_cliente):
 
 @csrf_exempt
 def procesar_pedido_express(request):
-    """Recibe la orden express en MySQL resolviendo dinámicamente desajustes del Cliente ID"""
+    """Recibe la orden express resolviendo dinámicamente desajustes del Cliente ID"""
     if request.method != 'POST':
         return JsonResponse({'error': 'Método no permitido. Use POST.'}, status=405)
     
@@ -96,8 +107,6 @@ def procesar_pedido_express(request):
         try:
             cliente = Cliente.objects.get(pk=id_cliente_str)
         except Cliente.DoesNotExist:
-            # 🌟 RESOLUCIÓN DEL ERROR 500: Creamos el objeto instanciando de forma explícita 
-            # todos los campos requeridos por tu modelo de base de datos
             cliente = Cliente.objects.create(
                 idCliente=id_cliente_str,
                 tokenDispositivo=None,
@@ -129,15 +138,10 @@ def procesar_pedido_express(request):
                     'subtotal': sub_t
                 })
             
-            # Generamos el ID único de 14 caracteres cumpliendo el max_length=15
             cantidad_pedidos = PedidoExpress.objects.count()
             siguiente_numero = cantidad_pedidos + 1
-            
-            # Lo guardamos como un String simple (Ej: "4", "5", "6")
-            # Cumple perfectamente con medir menos de 15 caracteres
             id_ticket_unico = str(siguiente_numero)
             
-            # Creación del registro principal en MySQL
             pedido = PedidoExpress.objects.create(
                 idPedido=id_ticket_unico,
                 idCliente=cliente,
@@ -148,7 +152,7 @@ def procesar_pedido_express(request):
             for d in detalles_a_crear:
                 DetallePedido.objects.create(
                     idPedido=pedido,
-                    idProducto=d['producto'],  # 🌟 CORREGIDO: Cambiado de d['idProducto'] a d['producto']
+                    idProducto=d['producto'],
                     cantidad=d['cantidad'],
                     subtotal=d['subtotal']
                 )
@@ -166,7 +170,10 @@ def procesar_pedido_express(request):
         return JsonResponse({'error': 'Falla interna del servidor local', 'detalle': str(e)}, status=500)
 
 def api_listar_pedidos(request):
-    """Lista todas las órdenes en preparación para la pantalla de cocina"""
+    """Lista todas las órdenes en preparación SOLO para administradores logueados"""
+    if not request.session.get('es_admin'):
+        return JsonResponse({'error': 'Acceso no autorizado'}, status=403)
+
     pedidos = PedidoExpress.objects.filter(estado='Preparando').order_by('-timestampOrden')
     data = []
     for p in pedidos:
@@ -181,7 +188,10 @@ def api_listar_pedidos(request):
 
 @csrf_exempt
 def cambiar_estado_pedido(request, id_pedido):
-    """Cambia el estado de una orden a 'Entregado' para sacarla del monitor"""
+    """Cambia el estado de una orden a 'Entregado' SOLO si el admin está logueado"""
+    if not request.session.get('es_admin'):
+        return JsonResponse({'error': 'Acceso no autorizado'}, status=403)
+
     try:
         pedido = PedidoExpress.objects.get(pk=id_pedido)
         pedido.estado = 'Entregado'

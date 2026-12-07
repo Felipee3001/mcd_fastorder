@@ -189,4 +189,3 @@ def cambiar_estado_pedido(request, id_pedido):
         return JsonResponse({'status': 'Ok', 'mensaje': f'Ticket #{id_pedido} actualizado'})
     except PedidoExpress.DoesNotExist:
         return JsonResponse({'error': 'Pedido no encontrado'}, status=404)
-
